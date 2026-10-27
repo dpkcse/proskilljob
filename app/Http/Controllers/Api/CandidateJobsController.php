@@ -33,10 +33,13 @@ class CandidateJobsController extends Controller
 
         $paginate = $request->has('paginate') ? $request->paginate : 12;
 
-        $appliedJobs = $candidate->appliedJobs()->withCount('allAppliedJobs')->paginate($paginate)->withQueryString()->through(function ($data) {
+        $appliedJobs = $candidate->appliedJobs()->withCount('allAppliedJobs')
+            ->orderByPivot('created_at', 'desc')
+            ->paginate($paginate)->withQueryString()->through(function ($data) {
             $salary = $data->salary_mode == 'range' ? currencyAmountShort($data->min_salary).' - '.currencyAmountShort($data->max_salary).' '.currentCurrencyCode() : $data->custom_salary;
 
             return [
+                'id' => $data->id,
                 'title' => $data->title,
                 'slug' => $data->slug,
                 'job_details' => route('website.job.details', $data->slug),

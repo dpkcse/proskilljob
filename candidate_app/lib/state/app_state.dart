@@ -17,6 +17,7 @@ class AppState extends ChangeNotifier {
   final JobService jobsApi;
   List<Job> jobs = const [];
   List<Job> savedJobs = const [];
+  List<Map<String, dynamic>> applications = const [];
   List<Map<String, dynamic>> notifications = const [];
   List<JobCategory> categories = const [];
   int? selectedCategoryId;
@@ -36,6 +37,8 @@ class AppState extends ChangeNotifier {
   bool busy = false;
   bool savedJobsBusy = false;
   bool notificationsBusy = false;
+  bool applicationsBusy = false;
+  String? applicationsError;
   String? error;
 
   bool get loggedIn => api.isAuthenticated;
@@ -167,6 +170,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> loadApplications() async {
+    if (!loggedIn) return;
+    applicationsBusy = true;
+    applicationsError = null;
+    notifyListeners();
+    try {
+      applications = await jobsApi.getAppliedJobs();
+    } catch (e) {
+      applicationsError = '$e';
+    } finally {
+      applicationsBusy = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> loadNotifications() async {
     if (!loggedIn) return;
     notificationsBusy = true;
@@ -232,6 +250,8 @@ class AppState extends ChangeNotifier {
     resumes = const [];
     savedJobs = const [];
     notifications = const [];
+    applications = const [];
+    applicationsError = null;
     profileError = null;
     await loadJobs();
   }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\PageController;
 use App\Models\Education;
 use App\Models\Experience;
 use App\Models\JobRole;
@@ -8,6 +9,7 @@ use Database\Seeders\PageSeeder;
 use Database\Seeders\ProfessionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 beforeEach(function () {
     // Create an admin user
@@ -128,12 +130,26 @@ test('show page on footer', function () {
     ]);
 });
 
-// test('show custom page', function () {
-//         $this->seed(PageSeeder::class);
-//         $page = Page::first();
-//         $response = $this->get(route('showCustomPage', ['slug' => $page->slug]));
-//         $response->assertStatus(200);
-// });
+test('shows a custom page by its route slug', function () {
+    $page = Page::create([
+        'title' => 'Unique Public Page',
+        'slug' => 'unique-public-page',
+        'content' => 'Public page content',
+        'footer_column_position' => 1,
+    ]);
+
+    $this->get(route('showCustomPage', ['slug' => $page->slug]))
+        ->assertOk()
+        ->assertViewIs('frontend.pages.custom_page')
+        ->assertViewHas('page', fn ($viewPage) => $viewPage->is($page));
+});
+
+test('missing custom page slug returns 404 instead of argument error', function () {
+    app('request')->setRouteResolver(fn () => null);
+
+    expect(fn () => app(PageController::class)->showCustomPage())
+        ->toThrow(NotFoundHttpException::class);
+});
 
 test('change show in header', function () {
     $this->seed(PageSeeder::class);

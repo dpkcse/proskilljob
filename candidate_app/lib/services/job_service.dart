@@ -34,6 +34,20 @@ class JobService {
   Future<List<Job>> getSavedJobs() async =>
       _jobList(await api.get('/candidate/favorite-jobs'));
 
+  Future<List<Map<String, dynamic>>> getAppliedJobs() async {
+    final response = await api.get('/candidate/applied-jobs', query: {
+      'paginate': '50',
+    });
+    dynamic payload = response['data'];
+    while (payload is Map && payload['data'] != null) {
+      payload = payload['data'];
+    }
+    return (payload as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => item.cast<String, dynamic>())
+        .toList();
+  }
+
   List<Job> _jobList(Map<String, dynamic> response) {
     dynamic payload = response['data'];
     while (payload is Map && payload['data'] != null) {

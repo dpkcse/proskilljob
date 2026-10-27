@@ -81,12 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onNotifications: openNotifications,
               onLogin: openLogin),
           _SavedJobsPage(state: widget.state, onLogin: openLogin),
-          _CandidateAreaPage(
-              state: widget.state,
-              icon: Icons.assignment_outlined,
-              title: 'Applications',
-              signedInMessage: 'Track every application from one place.',
-              onLogin: openLogin),
+          _ApplicationsPage(state: widget.state, onLogin: openLogin),
           ProfileScreen(
               state: widget.state,
               onLogin: openLogin,
@@ -98,6 +93,9 @@ class _HomeScreenState extends State<HomeScreen> {
             setState(() => tab = value);
             if (value == 2 && widget.state.loggedIn) {
               widget.state.loadSavedJobs();
+            }
+            if (value == 3 && widget.state.loggedIn) {
+              widget.state.loadApplications();
             }
           },
           backgroundColor: AppColors.background,
@@ -1073,26 +1071,249 @@ class _CandidateAreaPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 55, color: AppColors.purple),
-        const SizedBox(height: 12),
-        Text(title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 7),
-        Padding(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 55, color: AppColors.purple),
+          const SizedBox(height: 12),
+          Text(title,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 35),
             child: Text(
                 state.loggedIn
                     ? signedInMessage
                     : 'Log in to sync and manage your ${title.toLowerCase()}.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted))),
-        if (!state.loggedIn) ...[
+                style: const TextStyle(color: AppColors.muted)),
+          ),
+          if (!state.loggedIn) ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+                onPressed: onLogin,
+                icon: const Icon(Icons.login),
+                label: const Text('Log In')),
+          ],
+        ]),
+      );
+}
+
+class _ApplicationsPage extends StatelessWidget {
+  const _ApplicationsPage({required this.state, required this.onLogin});
+  final AppState state;
+  final VoidCallback onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!state.loggedIn) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.assignment_outlined,
+              size: 55, color: AppColors.purple),
+          const SizedBox(height: 12),
+          const Text('Applications',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 35),
+            child: Text('Log in to sync and track your job applications.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.muted)),
+          ),
           const SizedBox(height: 20),
           FilledButton.icon(
               onPressed: onLogin,
               icon: const Icon(Icons.login),
               label: const Text('Log In')),
-        ],
-      ]));
+        ]),
+      );
+    }
+
+    return SafeArea(
+      child: RefreshIndicator(
+        onRefresh: state.loadApplications,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(18, 22, 18, 6),
+                child: Text('My Applications',
+                    style:
+                        TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                child: Text(
+                  '${state.applications.length} submitted application${state.applications.length == 1 ? '' : 's'}',
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ),
+            ),
+            if (state.applicationsBusy && state.applications.isEmpty)
+              const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator()))
+            else if (state.applicationsError != null &&
+                state.applications.isEmpty)
+              SliverFillRemaining(
+                child: _ApplicationsMessage(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Could not load applications',
+                  message: state.applicationsError!,
+                  action: OutlinedButton.icon(
+                    onPressed: state.loadApplications,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try again'),
+                  ),
+                ),
+              )
+            else if (state.applications.isEmpty)
+              const SliverFillRemaining(
+                child: _ApplicationsMessage(
+                  icon: Icons.assignment_outlined,
+                  title: 'No applications yet',
+                  message: 'Jobs you apply for will appear here automatically.',
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                sliver: SliverList.separated(
+                  itemCount: state.applications.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final application = state.applications[index];
+                    return _ApplicationCard(
+                        application: application, state: state);
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ApplicationCard extends StatelessWidget {
+  const _ApplicationCard({required this.application, required this.state});
+  final Map<String, dynamic> application;
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final job = Job.fromJson(application);
+    final appliedAt = '${application['applied_human_time'] ?? ''}'.trim();
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: job.slug.isEmpty
+            ? null
+            : () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => JobDetailsScreen(state: state, job: job)),
+                ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: job.logo.isEmpty
+                  ? const Icon(Icons.business, color: AppColors.purple)
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(job.logo,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Icon(
+                              Icons.business,
+                              color: AppColors.purple)),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(job.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800)),
+                    if (job.company.isNotEmpty)
+                      Text(job.company,
+                          style: const TextStyle(color: AppColors.muted)),
+                    const SizedBox(height: 9),
+                    Wrap(spacing: 7, runSpacing: 7, children: [
+                      if (job.type.isNotEmpty) _ApplicationTag(job.type),
+                      if (job.location.isNotEmpty)
+                        _ApplicationTag(job.location),
+                      if (appliedAt.isNotEmpty)
+                        _ApplicationTag('Applied $appliedAt',
+                            highlighted: true),
+                    ]),
+                  ]),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ApplicationTag extends StatelessWidget {
+  const _ApplicationTag(this.text, {this.highlighted = false});
+  final String text;
+  final bool highlighted;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: highlighted
+              ? AppColors.primary.withValues(alpha: .28)
+              : AppColors.surfaceSoft,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 11,
+                color: highlighted ? AppColors.secondary : AppColors.muted)),
+      );
+}
+
+class _ApplicationsMessage extends StatelessWidget {
+  const _ApplicationsMessage({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+  });
+  final IconData icon;
+  final String title;
+  final String message;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(30),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 54, color: AppColors.purple),
+            const SizedBox(height: 12),
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted)),
+            if (action != null) ...[const SizedBox(height: 16), action!],
+          ]),
+        ),
+      );
 }

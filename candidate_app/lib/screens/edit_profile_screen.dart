@@ -347,52 +347,120 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             .toList(),
       );
 
-  Widget _languageSection() => Column(
-        children: languages.map((item) {
-          final id = int.tryParse('${item['id']}') ?? 0;
-          final selected = selectedLanguages.contains(item['id']);
+  Widget _languageSection() {
+    final selectedItems = languages.where((item) {
+      final id = int.tryParse('${item['id']}');
+      return id != null && selectedLanguages.any((value) => '$value' == '$id');
+    }).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: Text(
+            selectedItems.isEmpty
+                ? 'No language selected'
+                : '${selectedItems.length} language${selectedItems.length == 1 ? '' : 's'} selected',
+            style: const TextStyle(color: AppColors.muted),
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: _openLanguagePicker,
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(selectedItems.isEmpty ? 'Add languages' : 'Manage'),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      if (selectedItems.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Row(children: [
+            Icon(Icons.translate, color: AppColors.muted),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text('Search and add only the languages you know.',
+                  style: TextStyle(color: AppColors.muted)),
+            ),
+          ]),
+        )
+      else
+        ...selectedItems.map((item) {
+          final id = int.parse('${item['id']}');
           return Container(
             margin: const EdgeInsets.only(bottom: 9),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(14, 5, 5, 5),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: AppColors.border),
             ),
             child: Row(children: [
-              Checkbox(
-                value: selected,
-                onChanged: (value) => setState(() {
-                  if (value == true) {
-                    selectedLanguages.add(item['id']);
-                    languageProficiencies.putIfAbsent(id, () => 'basic');
-                  } else {
-                    selectedLanguages.remove(item['id']);
-                  }
-                }),
+              const Icon(Icons.translate, size: 19, color: AppColors.secondary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('${item['name'] ?? ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
-              Expanded(child: Text('${item['name'] ?? ''}')),
-              if (selected)
-                SizedBox(
-                  width: 135,
-                  child: DropdownButton<String>(
-                    value: languageProficiencies[id] ?? 'basic',
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 'native', child: Text('Native')),
-                      DropdownMenuItem(value: 'basic', child: Text('Basic')),
-                      DropdownMenuItem(
-                          value: 'professional', child: Text('Professional')),
-                    ],
-                    onChanged: (value) => setState(
-                        () => languageProficiencies[id] = value ?? 'basic'),
-                  ),
+              SizedBox(
+                width: 135,
+                child: DropdownButton<String>(
+                  value: languageProficiencies[id] ?? 'basic',
+                  isExpanded: true,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(value: 'native', child: Text('Native')),
+                    DropdownMenuItem(value: 'basic', child: Text('Basic')),
+                    DropdownMenuItem(
+                        value: 'professional', child: Text('Professional')),
+                  ],
+                  onChanged: (value) => setState(
+                      () => languageProficiencies[id] = value ?? 'basic'),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Remove language',
+                onPressed: () => setState(() {
+                  selectedLanguages.removeWhere((value) => '$value' == '$id');
+                  languageProficiencies.remove(id);
+                }),
+                icon: const Icon(Icons.close, size: 19),
+              ),
             ]),
           );
-        }).toList(),
-      );
+        }),
+      const SizedBox(height: 10),
+    ]);
+  }
+
+  Future<void> _openLanguagePicker() async {
+    final initial = selectedLanguages
+        .map((value) => int.tryParse('$value'))
+        .whereType<int>()
+        .toSet();
+    final selected = await showModalBottomSheet<Set<int>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.background,
+      builder: (_) => _LanguagePickerSheet(
+        languages: languages,
+        initiallySelected: initial,
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      selectedLanguages
+        ..clear()
+        ..addAll(selected);
+      languageProficiencies.removeWhere((id, _) => !selected.contains(id));
+      for (final id in selected) {
+        languageProficiencies.putIfAbsent(id, () => 'basic');
+      }
+    });
+  }
 
   Widget _manualSkillsSection() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1121,6 +1189,108 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   static String _titleCase(String value) =>
       value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+}
+
+class _LanguagePickerSheet extends StatefulWidget {
+  const _LanguagePickerSheet({
+    required this.languages,
+    required this.initiallySelected,
+  });
+  final List<Map<String, dynamic>> languages;
+  final Set<int> initiallySelected;
+
+  @override
+  State<_LanguagePickerSheet> createState() => _LanguagePickerSheetState();
+}
+
+class _LanguagePickerSheetState extends State<_LanguagePickerSheet> {
+  late final Set<int> selected = {...widget.initiallySelected};
+  String query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = widget.languages.where((item) {
+      final name = '${item['name'] ?? ''}'.toLowerCase();
+      return name.contains(query.trim().toLowerCase());
+    }).toList()
+      ..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .82,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
+          child: Row(children: [
+            const Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Select languages',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 2),
+                    Text('Choose one or more languages',
+                        style: TextStyle(color: AppColors.muted)),
+                  ]),
+            ),
+            IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: TextField(
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Search language',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (value) => setState(() => query = value),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Center(child: Text('No language found'))
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    final id = int.tryParse('${item['id']}') ?? 0;
+                    return CheckboxListTile(
+                      value: selected.contains(id),
+                      title: Text('${item['name'] ?? ''}'),
+                      secondary: const Icon(Icons.translate),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      onChanged: (value) => setState(() => value == true
+                          ? selected.add(id)
+                          : selected.remove(id)),
+                    );
+                  },
+                ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Text('${selected.length} selected',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selected),
+              child: const Text('Done'),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 class _EntrySection extends StatelessWidget {

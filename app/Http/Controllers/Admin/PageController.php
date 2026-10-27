@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Page;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class PageController extends Controller
@@ -108,17 +107,17 @@ class PageController extends Controller
         return back();
     }
 
-    public function showCustomPage($slug)
+    public function showCustomPage(?string $slug = null)
     {
+        $slug ??= request()->route('slug');
 
-        Log::info('Debug: Inside showCustomPage method');
-        $page = Page::where('slug', $slug)->first();
-
-        if ($page != null) {
-            return view('frontend.pages.custom_page', compact('page'));
+        if (! is_string($slug) || trim($slug) === '') {
+            abort(404);
         }
 
-        abort(404);
+        $page = Page::where('slug', $slug)->firstOrFail();
+
+        return view('frontend.pages.custom_page', compact('page'));
     }
 
     public function changeShowInheader(Request $request)

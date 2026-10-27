@@ -483,7 +483,10 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
 
     if (result != null && mounted) {
       setState(() => applied = true);
-      await widget.state.loadProfile();
+      await Future.wait([
+        widget.state.loadProfile(),
+        widget.state.loadApplications(),
+      ]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(result), backgroundColor: const Color(0xff167c62)));
