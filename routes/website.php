@@ -73,6 +73,8 @@ Route::controller(SocialLoginController::class)->group(function () {
 // ======================================================================
 Route::controller(WebsiteController::class)->name('website.')->group(function () {
     Route::get('/', 'index')->name('home');
+    Route::get('/landing-preview', 'landingPreview')->name('landing.preview');
+    Route::get('/home-2', 'landingPreview')->name('home.two');
     Route::get('/about', 'about')->name('about');
     Route::get('/contact', 'contact')->name('contact');
     Route::get('/plans', 'pricing')->name('plan');

@@ -133,6 +133,37 @@ class WebsiteController extends Controller
     }
 
     /**
+     * Standalone preview for the proposed landing page.
+     * Keeping this separate makes the eventual home-page switch a route-only change.
+     */
+    public function landingPreview()
+    {
+        try {
+            $data = (new IndexPageService)->execute();
+            $data['active_jobs'] = $this->filterCountryBasedJobs(
+                Job::query()->withoutEdited()->active()->deadlineActive()
+            )->count();
+            $data['job_categories_count'] = \App\Models\JobCategory::query()->count();
+            $data['recent_posts'] = Post::query()
+                ->where('locale', currentLangCode())
+                ->published()
+                ->latest()
+                ->take(4)
+                ->get();
+            $data['published_posts_count'] = Post::query()
+                ->where('locale', currentLangCode())
+                ->published()
+                ->count();
+
+            return view('frontend.pages.landing-preview', $data);
+        } catch (\Exception $e) {
+            report($e);
+
+            return response()->view('errors.500', [], 500);
+        }
+    }
+
+    /**
      * Terms and condition page view
      *
      * @param  Request  $request
