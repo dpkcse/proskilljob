@@ -140,6 +140,9 @@ class WebsiteController extends Controller
     {
         try {
             $data = (new IndexPageService)->execute();
+            $data['featured_jobs'] = $data['featured_jobs']->filter(
+                fn (Job $job) => $job->company?->user !== null
+            )->values();
             $data['active_jobs'] = $this->filterCountryBasedJobs(
                 Job::query()->withoutEdited()->active()->deadlineActive()
             )->count();
